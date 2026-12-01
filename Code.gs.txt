@@ -235,6 +235,8 @@ function syncDaily_(force) {
 function syncDaily() { syncDaily_(false); }
 /* รันครั้งเดียวจากหน้า Apps Script: สร้างทริกเกอร์ทุกชั่วโมง + ดึงข้อมูลทันที */
 function setupDailySync() {
+  /* ถ้ายังไม่ได้อนุญาตสิทธิ์ "เชื่อมต่อกับบริการภายนอก" Google จะถามอีกครั้ง — ติ๊กให้ครบทุกช่อง */
+  if (ScriptApp.requireScopes) ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, ['https://www.googleapis.com/auth/script.external_request', 'https://www.googleapis.com/auth/script.scriptapp', 'https://www.googleapis.com/auth/spreadsheets']);
   ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'syncDaily') ScriptApp.deleteTrigger(tr); });
   ScriptApp.newTrigger('syncDaily').timeBased().everyHours(1).create();
   Logger.log(JSON.stringify(syncDaily_(true)));
