@@ -2,7 +2,9 @@
  *  Script Properties: ADMIN_KEY = รหัสผู้ดูแล (ห้ามเขียนรหัสลงไฟล์นี้)
  *  Deploy > New deployment > Web app > Execute as: Me · Who has access: Anyone → คัดลอก URL /exec ใส่ใน config.js
  *  แท็บ Rows / Meta / Settings / Log สร้างให้อัตโนมัติ
- *  v2: เพิ่มค่าตั้งเกรด / KPI / จำนวนรายการขั้นต่ำ ของหน้าแชร์และอินโฟกราฟิก (a: settings) */
+ *  v2: เพิ่มค่าตั้งเกรด / KPI / จำนวนรายการขั้นต่ำ ของหน้าแชร์และอินโฟกราฟิก (a: settings)
+ *  v3: ดึงข้อมูลจากระบบ Check-in รายวัน (NIMEX-Check-In-Daily-Dashboard) มาเติมอัตโนมัติทุกชั่วโมง
+ *      ติดตั้งครั้งแรก: เลือกฟังก์ชัน setupDailySync แล้วกด ▶ Run (อนุญาตสิทธิ์ 1 ครั้ง) */
 var COLS = ['date_i','dc_i','pt_i','kind_i','plate_i','shift_i','ci','diff','dist','st','fine','fine_rule'];
 var META_KEYS = ['dates','dcs','pts','kinds','plates','vcode','shifts','st','zoneOrder','zmap'];
 var CK = 'cip-data', CHUNK = 90000;
@@ -41,7 +43,8 @@ function publicJson_() {
   var rows = n < 2 ? [] : t.getRange(2, 1, n - 1, COLS.length).getValues();
   var m = tab_('Meta', ['key', 'json']), k = m.getLastRow(), meta = {};
   if (k > 1) m.getRange(2, 1, k - 1, 2).getValues().forEach(function (r) { if (r[0] !== '') meta[String(r[0])] = JSON.parse(r[1]); });
-  return JSON.stringify({ ok: true, v: 2, cols: COLS, meta: meta, rows: rows, settings: readSettings_(), updated: PropertiesService.getScriptProperties().getProperty('UPDATED') || '' });
+  return JSON.stringify({ ok: true, v: 2, cols: COLS, meta: meta, rows: rows, settings: readSettings_(), updated: PropertiesService.getScriptProperties().getProperty('UPDATED') || '',
+    dailySynced: PropertiesService.getScriptProperties().getProperty('DAILY_SYNCED') || '' });
 }
 function cacheGet_() {
   var c = CacheService.getScriptCache(), n = c.get(CK + '-n'); if (!n) return null;
@@ -71,6 +74,7 @@ function doPost(e) {
   if (!key) return json_({ ok: false, error: 'admin_key_not_set' });
   if (!b.key || b.key !== key) { Utilities.sleep(1200); return json_({ ok: false, error: 'denied' }); }
   if (b.a === 'auth') return json_({ ok: true });
+  if (b.a === 'sync') return json_(syncDaily_(true));   // ปุ่ม "ดึงจากระบบรายวันตอนนี้"
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) return json_({ ok: false, error: 'busy' });
   try {
@@ -108,4 +112,130 @@ function doPost(e) {
     }
     return json_({ ok: false, error: 'unknown' });
   } finally { lock.releaseLock(); }
+}
+
+/* ===================== v3: ดึงข้อมูลจากระบบรายวัน ===================== */
+var DAILY_API = 'https://script.google.com/macros/s/AKfycby2PHg5fWR698JbJtMRjY-6Va3-YSLIqHDM8ANInHhLpqyBETRNEpSs6V4Bn8Ww2XG4/exec';
+var ST_IDX = { 'ตรงเวลา': 0, 'สาย': 1, 'ไม่checkin': 2, 'checkinไม่ตรงจุด': 3 };
+
+function nz_(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
+function stOf_(s) { var k = String(s == null ? '' : s).toLowerCase().replace(/[\s\-_.]/g, ''); return ST_IDX.hasOwnProperty(k) ? ST_IDX[k] : null; }
+function num_(v) { if (v === null || v === undefined || v === '' || v === '-') return null; var n = typeof v === 'number' ? v : parseFloat(String(v).replace(/,/g, '')); return isFinite(n) ? n : null; }
+function min_(v) { var a = String(v == null ? '' : v).match(/(\d{1,2}):(\d{2})/); return a ? (+a[1]) * 60 + (+a[2]) : null; }
+function hm_(m) { return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); }
+function regionOf_(z) { return z.indexOf('เหนือ') === 0 ? 'เหนือ' : z.indexOf('อีสาน') === 0 ? 'อีสาน' : z.indexOf('ใต้') === 0 ? 'ใต้' : z; }
+function ruleFine_(st, diff) { return st === 2 ? 100 : st === 1 ? (diff <= 30 ? 100 : diff <= 60 ? 200 : 300) : 0; }
+function isSun_(be) { var p = be.split('-'); return new Date(Date.UTC(+p[0] - 543, +p[1] - 1, +p[2])).getUTCDay() === 0; }
+function key_(r) { return r.date + '|' + r.dc + '|' + r.plate + '|' + r.plan; }
+function val_(v) { return v === '' || v === undefined ? null : v; }
+
+/* แถวใน Sheet (ตัวเลขชี้ไปที่ Meta) → รายการ */
+function decode_(meta, rows) {
+  return rows.map(function (r) {
+    var d = meta.dcs[r[1]];
+    return { dc: d.c + ' ' + d.n, pt: meta.pts[r[2]], kind: meta.kinds[r[3]], code: meta.vcode[r[4]], plate: meta.plates[r[4]], date: meta.dates[r[0]],
+      plan: meta.shifts[r[5]], ci: val_(r[6]), diff: val_(r[7]), dist: val_(r[8]), st: +r[9], fine: +r[10] || 0 };
+  });
+}
+/* รายการ → Meta + แถว (เหมือน buildDataset ในหน้าเว็บ) */
+function build_(recs, meta) {
+  var dcMap = {}, zo = (meta.zoneOrder || []).slice(), zmap = meta.zmap || {};
+  recs.forEach(function (r) { if (!dcMap[r.dc]) { var c = r.dc.split(' ')[0]; dcMap[r.dc] = { c: c, n: r.dc.slice(c.length + 1) }; } });
+  var arr = Object.keys(dcMap).map(function (s) { var o = dcMap[s], z = zmap[o.c] || 'ไม่ระบุ'; if (zo.indexOf(z) < 0) zo.push(z); return { s: s, c: o.c, n: o.n, z: z, r: regionOf_(z) }; });
+  arr.sort(function (a, b) { return zo.indexOf(a.z) - zo.indexOf(b.z) || a.s.localeCompare(b.s); });
+  var dcIdx = {}; arr.forEach(function (d, i) { dcIdx[d.s] = i; });
+  function uq(f) { var o = {}; recs.forEach(function (r) { o[f(r)] = 1; }); return Object.keys(o).sort(); }
+  function ix(a) { var o = {}; a.forEach(function (x, i) { o[x] = i; }); return o; }
+  var pts = uq(function (r) { return r.pt; }), kinds = uq(function (r) { return r.kind; }), plates = uq(function (r) { return r.plate; }), shifts = uq(function (r) { return r.plan; });
+  var pI = ix(pts), kI = ix(kinds), plI = ix(plates), sI = ix(shifts), vc = plates.map(function () { return 0; });
+  recs.forEach(function (r) { if (r.code) vc[plI[r.plate]] = r.code; });
+  function pd(s) { var p = s.split('-'); return Date.UTC(+p[0] - 543, +p[1] - 1, +p[2]); }
+  var lo = Infinity, hi = -Infinity; recs.forEach(function (r) { var t = pd(r.date); if (t < lo) lo = t; if (t > hi) hi = t; });
+  var dates = [], dI = {};
+  for (var t = lo; t <= hi; t += 864e5) { var x = new Date(t), s = (x.getUTCFullYear() + 543) + '-' + ('0' + (x.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + x.getUTCDate()).slice(-2); dI[s] = dates.length; dates.push(s); }
+  var rows = recs.map(function (r) { return [dI[r.date], dcIdx[r.dc], pI[r.pt], kI[r.kind], plI[r.plate], sI[r.plan], r.ci, r.diff, r.dist, r.st, r.fine, ruleFine_(r.st, r.diff)]; });
+  return { meta: { dates: dates, dcs: arr.map(function (d) { return { c: d.c, n: d.n, z: d.z, r: d.r }; }), pts: pts, kinds: kinds, plates: plates, vcode: vc, shifts: shifts,
+    st: meta.st, zoneOrder: zo, zmap: zmap }, rows: rows };
+}
+/* ข้อมูลจากระบบรายวัน → รายการ (ไม่เอาวันอาทิตย์ และ DC ที่ระบบรายวันตั้ง "ยกเว้นทุกเงื่อนไข") */
+function dailyRecs_(j) {
+  var C = j.cols || [], ix = function (k) { return C.indexOf(k); }, ex = {};
+  try { JSON.parse((j.settings || {}).nimex_dc_exclude_v1 || '[]').forEach(function (d) { ex[nz_(d)] = 1; }); } catch (e) {}
+  var out = [], skip = 0, sun = 0, exc = 0;
+  (j.rows || []).forEach(function (r) {
+    var dc = nz_(r[ix('dc')]), plate = nz_(r[ix('plate')]), iso = String(r[ix('dateISO')] || ''), st = stOf_(r[ix('status')]);
+    var m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!dc || !plate || !m || st === null) { skip++; return; }
+    var y = +m[1]; if (y < 2400) y += 543;
+    var date = y + '-' + m[2] + '-' + m[3];
+    if (isSun_(date)) { sun++; return; }
+    if (ex[dc]) { exc++; return; }
+    var diff = num_(r[ix('diffMin')]), ci = min_(r[ix('checkinTime')]), plan = min_(r[ix('configStart')]), dist = num_(r[ix('distanceKm')]);
+    out.push({ dc: dc, pt: nz_(r[ix('vehicleType')]) || 'ไม่ระบุ', kind: nz_(r[ix('vehicleKind')]) || 'ไม่ระบุ', code: Math.round(num_(r[ix('code')]) || 0), plate: plate, date: date,
+      plan: plan === null ? '08:00' : hm_(plan), ci: diff === null ? null : ci, diff: diff === null ? null : Math.round(diff), dist: dist === null ? null : Math.round(dist * 100) / 100,
+      st: st, fine: Math.round(num_(r[ix('fine')]) || 0) });
+  });
+  return { recs: out, skip: skip, sun: sun, exc: exc };
+}
+/* รวม: วันที่ที่มีในระบบรายวัน ใช้ข้อมูลระบบรายวันทั้งวัน · วันอื่นเก็บของเดิม · ไม่มีวันอาทิตย์ · ไม่มีรายการซ้ำ */
+function merge_(oldRecs, d) {
+  var days = {}; d.recs.forEach(function (r) { days[r.date] = 1; });
+  var keep = {}, order = [];
+  oldRecs.forEach(function (r) { if (days[r.date] || isSun_(r.date)) return; var k = key_(r); if (!keep[k]) order.push(k); keep[k] = r; });
+  var nd = {}, nOrder = [];
+  d.recs.forEach(function (r) { var k = key_(r); if (!nd[k]) nOrder.push(k); nd[k] = r; });
+  var recs = order.map(function (k) { return keep[k]; }).concat(nOrder.map(function (k) { return nd[k]; }));
+  return { recs: recs, days: Object.keys(days).sort(), fromDaily: nOrder.length, kept: order.length };
+}
+function readMeta_() {
+  var m = tab_('Meta', ['key', 'json']), k = m.getLastRow(), meta = {};
+  if (k > 1) m.getRange(2, 1, k - 1, 2).getValues().forEach(function (r) { if (r[0] !== '') meta[String(r[0])] = JSON.parse(r[1]); });
+  return meta;
+}
+/* เขียนลงแท็บชั่วคราวก่อน แล้วสลับเป็น Rows (ถ้าล้มกลางทาง ข้อมูลเดิมยังอยู่) */
+function writeAll_(ds) {
+  var tmp = ss_().getSheetByName('Rows_sync'); if (tmp) ss_().deleteSheet(tmp);
+  tmp = tab_('Rows_sync', COLS);
+  var rows = ds.rows.map(function (x) { return x.map(function (v) { return v === null || v === undefined ? '' : v; }); });
+  for (var i = 0; i < rows.length; i += 20000) { var part = rows.slice(i, i + 20000); tmp.getRange(i + 2, 1, part.length, COLS.length).setValues(part); }
+  SpreadsheetApp.flush();
+  if (tmp.getLastRow() - 1 !== rows.length) throw new Error('count_mismatch');
+  var m = tab_('Meta', ['key', 'json']), k = m.getLastRow();
+  if (k > 1) m.getRange(2, 1, k - 1, 2).clearContent();
+  var mr = META_KEYS.filter(function (x) { return ds.meta[x] !== undefined; }).map(function (x) { return [x, JSON.stringify(ds.meta[x])]; });
+  m.getRange(2, 1, mr.length, 2).setNumberFormat('@'); m.getRange(2, 1, mr.length, 2).setValues(mr);
+  var old = ss_().getSheetByName('Rows'); if (old) ss_().deleteSheet(old);
+  old = ss_().getSheetByName('Rows'); if (old) ss_().deleteSheet(old);   // เผื่อมีคนเปิดหน้าเว็บพอดีจนแท็บว่างถูกสร้างขึ้น
+  tmp.setName('Rows');
+}
+function syncDaily_(force) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return { ok: false, error: 'busy' };
+  try {
+    var res = UrlFetchApp.fetch(DAILY_API + '?t=' + Date.now(), { muteHttpExceptions: true, followRedirects: true });
+    if (res.getResponseCode() !== 200) throw new Error('daily_http_' + res.getResponseCode());
+    var j = JSON.parse(res.getContentText()); if (!j.ok) throw new Error('daily_not_ok');
+    var P = PropertiesService.getScriptProperties();
+    if (!force && j.updated && P.getProperty('DAILY_UPDATED') === j.updated) return { ok: true, skipped: 'no_change', daily: j.updated };
+    var d = dailyRecs_(j); if (!d.recs.length) throw new Error('daily_empty');
+    var t = tab_('Rows', COLS), n = t.getLastRow(), meta = readMeta_();
+    var oldRecs = n > 1 && meta.dcs ? decode_(meta, t.getRange(2, 1, n - 1, COLS.length).getValues()) : [];
+    var mg = merge_(oldRecs, d), ds = build_(mg.recs, meta);
+    writeAll_(ds);
+    var now = new Date().toISOString();
+    P.setProperty('UPDATED', now); P.setProperty('DAILY_UPDATED', j.updated || now); P.setProperty('DAILY_SYNCED', now);
+    var info = { ok: true, total: ds.rows.length, fromDaily: mg.fromDaily, days: mg.days.length, first: mg.days[0], last: mg.days[mg.days.length - 1], sunday: d.sun, excludedDc: d.exc, skipped: d.skip };
+    log_('sync-daily', JSON.stringify(info));
+    cacheClear_(); try { cachePut_(publicJson_()); } catch (x) {}
+    return info;
+  } catch (e) { log_('sync-daily-error', String(e && e.message || e)); return { ok: false, error: String(e && e.message || e) }; }
+  finally { lock.releaseLock(); }
+}
+/* ทริกเกอร์เรียกทุกชั่วโมง: ทำงานเฉพาะเมื่อระบบรายวันมีการบันทึกใหม่ */
+function syncDaily() { syncDaily_(false); }
+/* รันครั้งเดียวจากหน้า Apps Script: สร้างทริกเกอร์ทุกชั่วโมง + ดึงข้อมูลทันที */
+function setupDailySync() {
+  ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'syncDaily') ScriptApp.deleteTrigger(tr); });
+  ScriptApp.newTrigger('syncDaily').timeBased().everyHours(1).create();
+  Logger.log(JSON.stringify(syncDaily_(true)));
 }

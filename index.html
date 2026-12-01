@@ -418,6 +418,7 @@ html[data-theme=dark] .cis-note{color:#a3b4d0}
  <h3>📂 เติมไฟล์ข้อมูล</h3><div class="note-s">เติมข้อมูลใหม่ต่อจากของเดิม · รายการที่ซ้ำ (วันที่ + DC + ทะเบียน + กะ) ใช้ค่าจากไฟล์ใหม่เสมอ · ข้อมูลวันอาทิตย์จะถูกลบออก</div>
  <div class="row"><b>ไฟล์ข้อมูล Check-in (.xlsx / .csv)</b><input type="file" id="upData" accept=".xlsx,.xlsm,.csv"><div class="note-s">ใช้หัวคอลัมน์เดียวกับชีต "Data Check-In"</div></div>
  <details class="row"><summary class="note-s" style="cursor:pointer">ไฟล์จับภาค/โซน Index (ไม่บังคับ)</summary><input type="file" id="upIdx" accept=".xlsx,.xlsm,.csv"><div class="note-s">คอลัมน์: รหัส DC | ชื่อ DC | Zone</div></details>
+ <div class="row" id="syncRow"><b>🔄 ระบบ Check-in รายวัน</b><div class="note-s">ดึงข้อมูลมาเติมอัตโนมัติทุกชั่วโมง (วันที่ที่มีในระบบรายวันใช้ข้อมูลระบบรายวันทั้งวัน)</div><div class="note-s" id="syncInfo"></div><button class="btn" id="syncGo" style="margin-top:6px">ดึงจากระบบรายวันตอนนี้</button></div>
  <div class="upinfo hide" id="upInfo"></div>
  <div class="tools" style="margin-top:12px"><button class="btn gold" id="upGo" style="padding:8px 22px" disabled>ยืนยันการนำเข้าข้อมูล</button><button class="btn hide" id="upDup"></button><button class="btn" id="upClose">ปิด</button></div>
  <div class="note-s" id="upMsg" style="margin-top:8px;white-space:pre-line" role="status"></div>
@@ -440,7 +441,7 @@ html[data-theme=dark] .cis-note{color:#a3b4d0}
 
 
 </div></div>
-<script src="config.js?v=9"></script>
+<script src="config.js?v=10"></script>
 <script src="share.js?v=3"></script>
-<script src="boot.js?v=5"></script>
+<script src="boot.js?v=6"></script>
 </body></html>

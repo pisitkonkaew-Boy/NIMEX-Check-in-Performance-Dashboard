@@ -22,6 +22,8 @@
   /* key check on the Apps Script side; remembered for this tab only */
   window.cipAuth = function (k) { return post({ a: 'auth' }, k).then(function () { ss(k); return true; }).catch(function () { ss(null); return false; }); };
   window.cipLogout = function () { ss(null); };
+  /* ดึงข้อมูลจากระบบ Check-in รายวันทันที (ปกติ Apps Script ดึงเองทุกชั่วโมง) */
+  window.cipSync = function () { return post({ a: 'sync' }); };
   window.cipApi = function (body) { return post(body); }; /* ใช้โดย share.js (บันทึกค่าตั้ง) */
 
   /* whole dataset → Sheet: begin, meta, rows in chunks, finish */
@@ -83,6 +85,7 @@
       D.rows = R.rows.map(function (r) { return r.map(function (v) { return v === '' ? null : v; }); });
       window.CIP_DATA = D;
       window.CIP_SETTINGS = R.settings || {};
+      window.CIP_DAILY_SYNCED = R.dailySynced || '';
       status(R.updated);
       $('boot').hidden = true;
       var s = document.createElement('script');

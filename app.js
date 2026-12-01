@@ -732,7 +732,13 @@ function saveHTML(){
 function dupCount(){const k=new Set();let d=0;for(const r of R){const x=r[0]+'|'+r[1]+'|'+r[4]+'|'+r[5];if(k.has(x))d++;else k.add(x)}return d}
 function sunCount(){let n=0;for(const r of R)if(dInfo[r[0]].dow===0)n++;return n}
 function showDup(){const d=dupCount(),s=sunCount(),b=$('#upDup');if(!b)return;b.classList.toggle('hide',!(d+s));b.textContent=`🧹 ล้างข้อมูล: ซ้ำ ${num(d)} · วันอาทิตย์ ${num(s)} รายการ`}
-$('#uplBtn').onclick=()=>{if(isAdmin){if(!window.cipDirty)$('#upMsg').textContent='';$('#upGo').disabled=!(pendData||pendIdx);showDup();$('#upl').classList.add('on')}};
+$('#uplBtn').onclick=()=>{if(isAdmin){if(!window.cipDirty)$('#upMsg').textContent='';$('#upGo').disabled=!(pendData||pendIdx);showDup();syncInfo();$('#upl').classList.add('on')}};
+/* ดึงจากระบบ Check-in รายวัน */
+function syncInfo(){const t=window.CIP_DAILY_SYNCED;$('#syncInfo').textContent=t?'ดึงล่าสุด '+new Date(t).toLocaleString('th-TH',{dateStyle:'medium',timeStyle:'short'}):'ยังไม่เคยดึง — ต้องติดตั้งโค้ด Apps Script v3 ก่อน (ดู README)'}
+$('#syncGo').onclick=()=>{if(window.cipSaving||window.cipDirty){$('#upMsg').textContent='มีข้อมูลที่นำเข้าแต่ยังไม่บันทึก — บันทึกก่อนแล้วค่อยดึง';return}
+  const b=$('#syncGo');b.disabled=true;$('#upMsg').textContent='กำลังดึงข้อมูลจากระบบรายวัน… (อาจใช้เวลา 1–2 นาที)';
+  window.cipSync().then(r=>{$('#upMsg').textContent=`✓ ดึงแล้ว: ${num(r.fromDaily)} รายการ จาก ${r.days} วัน (${r.first} ถึง ${r.last}) · รวมทั้งระบบ ${num(r.total)} รายการ — กำลังโหลดหน้าใหม่`;setTimeout(()=>location.reload(),1500)})
+   .catch(e=>{b.disabled=false;$('#upMsg').textContent='ดึงไม่สำเร็จ: '+(e.message==='unknown'?'ยังไม่ได้ติดตั้งโค้ด Apps Script v3':e.message)})};
 $('#upDup').onclick=()=>{if(window.cipSaving)return;if(!confirm(`ลบรายการซ้ำ ${num(dupCount())} รายการ (เก็บค่าล่าสุด) และข้อมูลวันอาทิตย์ ${num(sunCount())} รายการ แล้วบันทึกลง Google Sheet?`))return;pendData=null;doImport();$('#upDup').classList.add('hide')};
 $('#upClose').onclick=()=>$('#upl').classList.remove('on');
 $('#upData').onchange=onPickData;$('#upIdx').onchange=e=>{onPickIdx(e).then(()=>{if(pendIdx)$('#upGo').disabled=false})};$('#upGo').onclick=window.cipImport=doImport;
