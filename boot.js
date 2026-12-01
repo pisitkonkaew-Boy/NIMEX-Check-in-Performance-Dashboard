@@ -22,7 +22,7 @@
   /* key check on the Apps Script side; remembered for this tab only */
   window.cipAuth = function (k) { return post({ a: 'auth' }, k).then(function () { ss(k); return true; }).catch(function () { ss(null); return false; }); };
   window.cipLogout = function () { ss(null); };
-  /* ดึงข้อมูลจากระบบ Check-in รายวันทันที (ปกติ Apps Script ดึงเองทุกชั่วโมง) */
+  /* ดึงข้อมูลจากระบบ Check-in รายวันทันที (ปกติ Apps Script ดึงเองวันละครั้ง 09:00 น.) */
   window.cipSync = function () { return post({ a: 'sync' }); };
   window.cipApi = function (body) { return post(body); }; /* ใช้โดย share.js (บันทึกค่าตั้ง) */
 

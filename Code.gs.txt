@@ -3,7 +3,7 @@
  *  Deploy > New deployment > Web app > Execute as: Me · Who has access: Anyone → คัดลอก URL /exec ใส่ใน config.js
  *  แท็บ Rows / Meta / Settings / Log สร้างให้อัตโนมัติ
  *  v2: เพิ่มค่าตั้งเกรด / KPI / จำนวนรายการขั้นต่ำ ของหน้าแชร์และอินโฟกราฟิก (a: settings)
- *  v3: ดึงข้อมูลจากระบบ Check-in รายวัน (NIMEX-Check-In-Daily-Dashboard) มาเติมอัตโนมัติทุกชั่วโมง
+ *  v3: ดึงข้อมูลจากระบบ Check-in รายวัน (NIMEX-Check-In-Daily-Dashboard) มาเติมอัตโนมัติวันละครั้ง 09:00 น.
  *      ติดตั้งครั้งแรก: เลือกฟังก์ชัน setupDailySync แล้วกด ▶ Run (อนุญาตสิทธิ์ 1 ครั้ง) */
 var COLS = ['date_i','dc_i','pt_i','kind_i','plate_i','shift_i','ci','diff','dist','st','fine','fine_rule'];
 var META_KEYS = ['dates','dcs','pts','kinds','plates','vcode','shifts','st','zoneOrder','zmap'];
@@ -231,13 +231,13 @@ function syncDaily_(force) {
   } catch (e) { log_('sync-daily-error', String(e && e.message || e)); return { ok: false, error: String(e && e.message || e) }; }
   finally { lock.releaseLock(); }
 }
-/* ทริกเกอร์เรียกทุกชั่วโมง: ทำงานเฉพาะเมื่อระบบรายวันมีการบันทึกใหม่ */
+/* ทริกเกอร์เรียกวันละครั้ง 09:00 น.: ทำงานเฉพาะเมื่อระบบรายวันมีการบันทึกใหม่ */
 function syncDaily() { syncDaily_(false); }
-/* รันครั้งเดียวจากหน้า Apps Script: สร้างทริกเกอร์ทุกชั่วโมง + ดึงข้อมูลทันที */
+/* รันครั้งเดียวจากหน้า Apps Script: สร้างทริกเกอร์วันละครั้ง 09:00 น. + ดึงข้อมูลทันที */
 function setupDailySync() {
   /* ถ้ายังไม่ได้อนุญาตสิทธิ์ "เชื่อมต่อกับบริการภายนอก" Google จะถามอีกครั้ง — ติ๊กให้ครบทุกช่อง */
   if (ScriptApp.requireScopes) ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, ['https://www.googleapis.com/auth/script.external_request', 'https://www.googleapis.com/auth/script.scriptapp', 'https://www.googleapis.com/auth/spreadsheets']);
   ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'syncDaily') ScriptApp.deleteTrigger(tr); });
-  ScriptApp.newTrigger('syncDaily').timeBased().everyHours(1).create();
+  ScriptApp.newTrigger('syncDaily').timeBased().atHour(9).nearMinute(0).everyDays(1).inTimezone('Asia/Bangkok').create();
   Logger.log(JSON.stringify(syncDaily_(true)));
 }
