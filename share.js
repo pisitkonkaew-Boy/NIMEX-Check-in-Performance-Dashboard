@@ -17,7 +17,7 @@ var KBY = {}; KPIS.forEach(function (k) { KBY[k.id] = k; });
 var DEF = { grade: { A: 90, B: 85, C: 80, D: 70 }, kpis: ['n', 'on', 'late', 'nock', 'off', 'fine'], minRows: 50 };
 var GC = { A: '#123f8c', B: '#6e93d6', C: '#d4a72c', D: '#d9822b', F: '#b8334a' };
 var GE = { A: '🔵', B: '🟦', C: '🟡', D: '🟠', F: '🔴' }, MD = ['1️⃣','2️⃣','3️⃣','4️⃣','5️⃣','6️⃣','7️⃣','8️⃣','9️⃣','🔟'];
-var GOOD = '#1a9e5f', BAD = '#b8334a';           /* ผลต่าง: ดี = เขียว แย่ = แดง (ตามสกิล) */
+var GOOD = '#1d57b8', BAD = '#b8334a';           /* ผลต่าง: ดี = น้ำเงิน แย่ = แดง (ตามสกิล) */
 var BWK = ['on', 'late', 'nock', 'off'];
 var SECS = [['kpi', 'KPI หลัก'], ['zone', 'ผลรายโซน'], ['dc', 'DC ที่ % ตรงเวลาต่ำสุด 10 อันดับ'], ['group', 'ชนิดการจ้าง × ประเภทรถ']]
   .concat(BWK.map(function (id) { return ['bw_' + id, 'ดีสุด/แย่สุด · ' + KBY[id].l]; }));
@@ -117,7 +117,7 @@ function bwData(P, id) { var d = KBY[id].dir, mr = cfg().minRows; return { dc: b
 function diffTxt(t) {
   if (!Number.isFinite(t.diff)) return 'ไม่มีช่วงก่อนหน้า';
   var z = Math.abs(t.diff) < 0.05, s = (z ? '±' : t.diff > 0 ? '+' : '−') + Math.abs(t.diff).toFixed(1) + (KBY[t.id].pct ? ' จุด' : '%');
-  return (t.good === null ? '' : t.good ? '🟢 ' : '🔴 ') + s;
+  return (t.good === null ? '' : t.good ? '🔵 ' : '🔴 ') + s;
 }
 function summaryText() {
   var P = period(), L = ['📊 NIMEX Check-in Performance', '🗓️ ' + P.curLabel + '  |  📍 ' + scopeText(), P.prevLabel ? '↔️ เทียบ ' + P.prevLabel : '↔️ ไม่มีช่วงก่อนหน้า', '⚙️ ' + otherFilters()];
@@ -129,9 +129,9 @@ function summaryText() {
   BWK.forEach(function (id) {
     if (!picked['bw_' + id]) return; var B = bwData(P, id);
     sec('🏅 ดีสุด/แย่สุด · ' + KBY[id].l + (KBY[id].dir < 0 ? ' (ต่ำ = ดี)' : ''));
-    B.dc.best.forEach(function (s) { L.push('🟢 ' + s.code + ' ' + s.name + ' (' + s.z + '): ' + p1(s[id])); });
+    B.dc.best.forEach(function (s) { L.push('🔵 ' + s.code + ' ' + s.name + ' (' + s.z + '): ' + p1(s[id])); });
     B.dc.worst.forEach(function (s) { L.push('🔴 ' + s.code + ' ' + s.name + ' (' + s.z + '): ' + p1(s[id])); });
-    L.push('โซน:'); B.zn.best.forEach(function (s) { L.push('🟢 ' + s.z + ': ' + p1(s[id])); }); B.zn.worst.forEach(function (s) { L.push('🔴 ' + s.z + ': ' + p1(s[id])); });
+    L.push('โซน:'); B.zn.best.forEach(function (s) { L.push('🔵 ' + s.z + ': ' + p1(s[id])); }); B.zn.worst.forEach(function (s) { L.push('🔴 ' + s.z + ': ' + p1(s[id])); });
   });
   return L.join('\n');
 }
@@ -229,10 +229,10 @@ function infographic(logo) {
   /* การ์ด KPI */
   var gap = 16, n = K.length, cw = (W - 56 - gap * (n - 1)) / n, cy = 140, chh = 170;
   K.forEach(function (t, i) {
-    var x = 28 + i * (cw + gap), bar = t.gr ? GC[t.gr] : '#d4af37', dc = t.good === null ? '#cfdcf2' : t.good ? '#5fe0a0' : '#ff8a98';
+    var x = 28 + i * (cw + gap), bar = t.gr ? GC[t.gr] : '#d4af37', dc = t.good === null ? '#cfdcf2' : t.good ? '#8fb8ff' : '#ff8a98';
     s += '<g transform="translate(' + x + ' ' + cy + ')"><rect width="' + cw + '" height="' + chh + '" rx="16" fill="#0a2a5e"/><rect y="' + (chh - 6) + '" width="' + cw + '" height="6" rx="3" fill="' + bar + '"/>';
     s += T(cw / 2, 38, t.l, { fs: n > 5 ? 16 : 17, fw: 500, c: '#f0d57a', a: 'middle' }) + T(cw / 2, 98, fmtK(t.id, t.v), { fs: 44, fw: 600, c: '#fff', a: 'middle' });
-    s += T(cw / 2, 132, Number.isFinite(t.diff) ? (Math.abs(t.diff) < 0.05 ? '' : t.diff > 0 ? '▲ ' : '▼ ') + diffTxt(t).replace(/^🟢 |^🔴 /, '') : 'ไม่มีช่วงก่อนหน้า', { fs: 16, fw: 600, c: Number.isFinite(t.diff) ? dc : '#cfdcf2', a: 'middle' });
+    s += T(cw / 2, 132, Number.isFinite(t.diff) ? (Math.abs(t.diff) < 0.05 ? '' : t.diff > 0 ? '▲ ' : '▼ ') + diffTxt(t).replace(/^🔵 |^🔴 /, '') : 'ไม่มีช่วงก่อนหน้า', { fs: 16, fw: 600, c: Number.isFinite(t.diff) ? dc : '#cfdcf2', a: 'middle' });
     if (t.id === 'on') s += T(cw / 2, 153, 'เป้า ' + F.target + '% · ' + (t.v >= F.target ? 'ถึงเป้า' : 'ต่ำกว่าเป้า'), { fs: 13, c: '#cfdcf2', a: 'middle' });
     if (t.id === 'n' && Number.isFinite(t.cars)) s += T(cw / 2, 153, nf(t.cars) + ' คัน', { fs: 13, c: '#cfdcf2', a: 'middle' });
     if (t.gr) s += '<rect x="' + (cw - 50) + '" y="12" width="38" height="38" rx="10" fill="' + bar + '"/>' + T(cw - 31, 39, t.gr, { fs: 22, fw: 600, c: '#fff', a: 'middle' });
@@ -263,7 +263,7 @@ function infographic(logo) {
 /* ---------- ตาราง (ใช้ทั้ง PNG ยาว, PowerPoint, Excel) ---------- */
 function sections(P) {
   var out = [], mr = cfg().minRows;
-  if (picked.kpi) out.push({ k: 'kpi', t: 'KPI หลัก', head: ['ตัวชี้วัด', 'ช่วงนี้', 'ช่วงก่อนหน้า', 'ผลต่าง', 'เกรด'], rows: kpiData(P).map(function (t) { return [t.l, fmtK(t.id, t.v), P.prev ? fmtK(t.id, t.prev) : '–', diffTxt(t).replace(/^🟢 |^🔴 /, ''), t.gr || '–']; }) });
+  if (picked.kpi) out.push({ k: 'kpi', t: 'KPI หลัก', head: ['ตัวชี้วัด', 'ช่วงนี้', 'ช่วงก่อนหน้า', 'ผลต่าง', 'เกรด'], rows: kpiData(P).map(function (t) { return [t.l, fmtK(t.id, t.v), P.prev ? fmtK(t.id, t.prev) : '–', diffTxt(t).replace(/^🔵 |^🔴 /, ''), t.gr || '–']; }) });
   if (picked.zone) out.push({ k: 'zone', t: 'ผลรายโซน (ทุกโซน)', head: ['โซน', 'รายการ', 'คัน', '% ตรงเวลา', '% สาย', '% ไม่ Check in', '% ไม่ตรงจุด', 'ค่าปรับ (บาท)', 'เกรด'], rows: zoneData(P).map(function (s) { return [s.z, nf(s.n), nf(s.cars), p1(s.on), p1(s.late), p1(s.nock), p1(s.off), nf(s.fine), s.gr]; }) });
   if (picked.dc) out.push({ k: 'dc', t: 'DC ที่ % ตรงเวลาต่ำสุด 10 อันดับ (≥ ' + nf(mr) + ' รายการ)', head: ['#', 'DC', 'โซน', 'รายการ', '% ตรงเวลา', '% สาย', '% ไม่ Check in', '% ไม่ตรงจุด', 'เกรด'], rows: dcWorst10(P).map(function (s, i) { return [i + 1, s.code + ' ' + s.name, s.z, nf(s.n), p1(s.on), p1(s.late), p1(s.nock), p1(s.off), s.gr]; }) });
   if (picked.group) out.push({ k: 'group', t: 'ชนิดการจ้าง × ประเภทรถ', head: ['ชนิดการจ้าง', 'ประเภทรถ', 'รายการ', 'คัน', '% ตรงเวลา', '% สาย', '% ไม่ Check in', '% ไม่ตรงจุด', 'ค่าปรับ (บาท)'], rows: groupData(P).map(function (s) { return [s.kind, s.pt, nf(s.n), nf(s.cars), p1(s.on), p1(s.late), p1(s.nock), p1(s.off), nf(s.fine)]; }) });
@@ -357,6 +357,22 @@ function doPptx() {
   }).then(function () { say('✓ ดาวน์โหลด PowerPoint แล้ว (' + (secs.length + 1) + ' สไลด์)'); }).catch(function (e) { say('สร้าง PowerPoint ไม่สำเร็จ: ' + e.message); });
 }
 
+/* ---------- ผลราย DC (A4 แนวตั้ง): ใช้ dcRanked / st เดิม ไม่คำนวณใหม่ ---------- */
+function dcPageList(ids) {
+  var P = period(), cur = dcRanked(P), pm = {}, C = st(summ(P.cur)), R = P.prev ? st(summ(P.prev)) : null, g = cfg().grade;
+  if (P.prev) dcData({ cur: P.prev }).forEach(function (s) { pm[s.d] = s; });
+  return logoData().then(function (lg) {
+    return ids.map(function (id) {
+      var k = KBY[id], f = function (o) { return o && Number.isFinite(o[id]) ? o[id] : null; };
+      return { file: 'DC-' + id, sys: 'Check-in Performance', kpi: { name: k.l, dim: scopeText(), unit: k.pct ? '%' : id === 'fine' ? 'baht' : 'num', dec: k.pct ? 1 : 0, dir: k.dir,
+          grade: id === 'on' ? grade : null, critTxt: id === 'on' ? 'เกรด A ≥' + g.A + ' · B ≥' + g.B + ' · C ≥' + g.C + ' · D ≥' + g.D : '' },
+        period: { th: 'ช่วงวันที่', label: P.curLabel, prev: P.prevLabel }, total: { v: f(C), pv: R ? f(R) : null },
+        rows: cur.map(function (s) { return { name: s.name, v: f(s), n: s.n, pv: P.prev ? f(pm[s.d]) : null }; }), unitN: 'รายการ', logo: lg, fontCss: fontCss(),
+        note: 'เฉพาะ DC ที่มี ≥ ' + cfg().minRows + ' รายการ' };
+    });
+  });
+}
+function nxdcBox() { if (!window.NXDC || !adm()) return; var h = document.querySelector('#cis-body .cis-btns'); if (h) NXDC.ui(h, { kpis: BWK.concat(['fine']).map(function (id) { return [id, KBY[id].l]; }), build: dcPageList, save: function (n, b) { download(b, n); }, stamp: fname, say: say }); }
 /* ---------- หน้าต่างแชร์ ---------- */
 function render() {
   var P = period();
@@ -368,6 +384,7 @@ function render() {
     '<div class="cis-btns"><button type="button" data-act="xlsx">Excel</button><button type="button" data-act="pptx">PowerPoint</button><button type="button" data-act="png">รูป PNG ยาว</button></div>' +
     '<label class="cis-h" for="cis-text">ข้อความสรุป (คัดลอกไปวาง LINE / อีเมล)</label><textarea id="cis-text" rows="9">' + E(summaryText()) + '</textarea>' +
     '<div class="cis-btns"><button type="button" class="alt" data-act="copy">คัดลอกข้อความ</button>' + (adm() ? '<button type="button" class="alt" data-act="settings">⚙️ ตั้งค่าเกรด / KPI</button>' : '') + '</div><p class="cis-msg" id="cis-msg" role="status"></p>';
+  nxdcBox();
 }
 function renderSettings() {
   var c = cfg();
