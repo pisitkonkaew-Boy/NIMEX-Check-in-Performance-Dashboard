@@ -235,6 +235,12 @@ function renderTrend(){
   }
   mk('trend','cTrend',cfg);
 }
+const valPlugin={id:'vals',afterDatasetsDraw(c){const x=c.ctx;x.save();x.textAlign='center';x.textBaseline='middle';
+  c.data.datasets.forEach((ds,i)=>{const m=c.getDatasetMeta(i);if(m.hidden)return;const line=(ds.type||c.config.type)==='line';
+    m.data.forEach((el,j)=>{const v=ds.data[j];if(v==null||v===0)return;const t=num(v);
+      if(line){x.font='600 11px Prompt,sans-serif';const y=el.y-12,w=x.measureText(t).width+8;x.fillStyle=css('--card')||'#fff';x.globalAlpha=.85;x.fillRect(el.x-w/2,y-8,w,16);x.globalAlpha=1;x.fillStyle=ds.borderColor;x.fillText(t,el.x,y);return}
+      const h=Math.abs(el.base-el.y);x.font='700 13px Prompt,sans-serif';
+      if(h>=20){x.fillStyle='#fff';x.fillText(t,el.x,(el.y+el.base)/2)}else{x.fillStyle=Chart.defaults.color;x.fillText(t,el.x,el.y-10)}})});x.restore()}};
 const centerPlugin={id:'center',afterDraw(c){
   const t=c.config.options.centerText;if(!t)return;const {ctx,chartArea:a}=c;const x=(a.left+a.right)/2,y=(a.top+a.bottom)/2;
   ctx.save();ctx.textAlign='center';ctx.fillStyle=css('--ink');ctx.font="700 26px 'Prompt','Sarabun',sans-serif";ctx.fillText(t[0],x,y+4);
@@ -349,11 +355,11 @@ function renderTypes(){
 function renderDist(){
   const L=[[16,30,'16–30 นาที'],[31,60,'31–60 นาที'],[61,120,'1–2 ชม.'],[121,240,'2–4 ชม.'],[241,1e9,'> 4 ชม.']];
   const la=L.map(()=>({n:0,fine:0}));for(const r of cur)if(r[9]===1){const k=L.findIndex(x=>r[7]>=x[0]&&r[7]<=x[1]);if(k>=0){la[k].n++;la[k].fine+=fineOf(r)}}
-  mk('late','cLate',{type:'bar',data:{labels:L.map(x=>x[2]),datasets:[{label:'จำนวนรายการสาย',data:la.map(a=>a.n),backgroundColor:SC[1],borderRadius:4,yAxisID:'y'},{label:'ค่าปรับ (บาท)',data:la.map(a=>a.fine),type:'line',borderColor:'#c9a227',backgroundColor:'#c9a227',yAxisID:'y1',tension:.2}]},
-    options:{maintainAspectRatio:false,animation:{duration:250},scales:{x:{grid:{display:false}},y:{beginAtZero:true,title:{display:true,text:'รายการ'}},y1:{position:'right',beginAtZero:true,grid:{display:false},title:{display:true,text:'บาท'}}},plugins:{legend:{position:'bottom',labels:{boxWidth:10,boxHeight:10}}}}});
+  mk('late','cLate',{type:'bar',plugins:[valPlugin],data:{labels:L.map(x=>x[2]),datasets:[{label:'จำนวนรายการสาย',data:la.map(a=>a.n),backgroundColor:SC[1],borderRadius:4,yAxisID:'y'},{label:'ค่าปรับ (บาท)',data:la.map(a=>a.fine),type:'line',borderColor:'#c9a227',backgroundColor:'#c9a227',yAxisID:'y1',tension:.2}]},
+    options:{maintainAspectRatio:false,animation:{duration:250},scales:{x:{grid:{display:false}},y:{beginAtZero:true,grace:'8%',title:{display:true,text:'รายการ'}},y1:{position:'right',beginAtZero:true,grace:'12%',grid:{display:false},title:{display:true,text:'บาท'}}},plugins:{legend:{position:'bottom',labels:{boxWidth:10,boxHeight:10}}}}});
   const O=[[0,3,'< 3 กม.'],[3,5,'3–5 กม.'],[5,10,'5–10 กม.'],[10,20,'10–20 กม.'],[20,1e9,'> 20 กม.']];
   const oa=O.map(()=>0);for(const r of cur)if(r[9]===3&&r[8]!=null){const k=O.findIndex(x=>r[8]>=x[0]&&r[8]<x[1]);if(k>=0)oa[k]++}
-  mk('off','cOff',{type:'bar',data:{labels:O.map(x=>x[2]),datasets:[{label:'รายการ',data:oa,backgroundColor:SC[3],borderRadius:4}]},options:{maintainAspectRatio:false,animation:{duration:250},scales:{x:{grid:{display:false}},y:{beginAtZero:true}},plugins:{legend:{display:false}}}});
+  mk('off','cOff',{type:'bar',plugins:[valPlugin],data:{labels:O.map(x=>x[2]),datasets:[{label:'รายการ',data:oa,backgroundColor:SC[3],borderRadius:4}]},options:{maintainAspectRatio:false,animation:{duration:250},scales:{x:{grid:{display:false}},y:{beginAtZero:true,grace:'8%'}},plugins:{legend:{display:false}}}});
 }
 function monthZoneData(){
   const rows=getRows(0,N-1),dcMode=!!(F.region.size||F.zone.size||F.dc.size),mkey=r=>dInfo[r[0]].y*100+dInfo[r[0]].m;
@@ -368,8 +374,8 @@ function renderMZ(){
   $('#mzSub').textContent=dcMode?'แสดง DC ตามโซน/ภาค/DC ที่เลือก · ไม่ผูกกับช่วงวันที่ · คลิกแถวเพื่อกรอง DC':'ไม่ผูกกับช่วงวันที่ แต่ใช้ตัวกรองอื่นที่เลือกไว้ · เลือกโซน/ภาคเพื่อดูรายชื่อ DC';
   const cell=a=>a&&a.n?`<td class="num" style="background:${hsl(a.s[0]/a.n,.28)}">${pc(a.s[0]/a.n)}<div class="note-s">${num(a.n)}</div></td>`:'<td class="num">—</td>';
   const dl=(a,b)=>{if(!(a&&b&&a.n&&b.n))return '<td></td>';const d=(b.s[0]/b.n-a.s[0]/a.n)*100;return `<td class="num" style="color:${d>=0?SC[0]:SC[2]};font-weight:600">${d>=0?'▲ +':'▼ '}${d.toFixed(1)} จุด</td>`};
-  const fm=months[0].k,lm=months[months.length-1].k;
-  let h=`<thead><tr><th>${dcMode?'DC':'โซน'}</th>${months.map(m=>`<th class="num">${TH_M[m.m-1]} ${m.y}</th>`).join('')}<th class="num">รวม</th><th class="num">เดือนล่าสุด vs แรก</th></tr></thead><tbody>`;
+  const fm=months[Math.max(0,months.length-2)].k,lm=months[months.length-1].k;
+  let h=`<thead><tr><th>${dcMode?'DC':'โซน'}</th>${months.map(m=>`<th class="num">${TH_M[m.m-1]} ${m.y}</th>`).join('')}<th class="num">ค่าเฉลี่ย</th><th class="num">เดือนล่าสุด vs เดือนก่อน</th></tr></thead><tbody>`;
   keys.forEach(k=>{h+=`<tr class="cl" data-k="${esc(k)}"><td><b>${esc(label(k))}</b></td>${months.map(m=>cell(g.get(k+'|'+m.k))).join('')}${cell(gz.get(k))}${dl(g.get(k+'|'+fm),g.get(k+'|'+lm))}</tr>`});
   h+=`<tr><td><b>${dcMode?'รวมที่เลือก':'รวมทุกโซน'}</b></td>${months.map(m=>cell(gm.get(m.k))).join('')}${cell(summ0(rows))}${dl(gm.get(fm),gm.get(lm))}</tr></tbody>`;
   const t=$('#mzTbl');t.innerHTML=h;t.onclick=e=>{const r=e.target.closest('tr[data-k]');if(r)dcMode?toggle(F.dc,+r.dataset.k):toggle(F.zone,r.dataset.k)};
@@ -522,7 +528,7 @@ function reportSections(){
   o.days=()=>{const l=[...groupBy(cur,r=>r[0]).entries()].filter(([,a])=>a.n>=50).sort((a,b)=>a[1].s[0]/a[1].n-b[1].s[0]/b[1].n).slice(0,5);return tbl(['วันที่',...AH.slice(1)],l.map(([i,a])=>aggRow(`${fmtD(i)} (${TH_D[dInfo[i].dow]})`,a)),[1,2,3,4,5,6])};
   o.monthzone=()=>{const {dcMode,keys,label,g,gz,gm,rows}=monthZoneData();const f=a=>a&&a.n?pc(a.s[0]/a.n):'—';
     const rws=keys.map(k=>[label(k),...months.map(m=>f(g.get(k+'|'+m.k))),f(gz.get(k))]);rws.push([dcMode?'รวมที่เลือก':'รวมทุกโซน',...months.map(m=>f(gm.get(m.k))),f(summ0(rows))]);
-    return tbl([dcMode?'DC':'โซน',...months.map(m=>TH_M[m.m-1]+' '+m.y),'รวม'],rws,months.map((_,i)=>i+1).concat([months.length+1]))};
+    return tbl([dcMode?'DC':'โซน',...months.map(m=>TH_M[m.m-1]+' '+m.y),'ค่าเฉลี่ย'],rws,months.map((_,i)=>i+1).concat([months.length+1]))};
   return o;
 }
 function renderReport(){
