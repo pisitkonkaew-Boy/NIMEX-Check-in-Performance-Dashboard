@@ -361,7 +361,7 @@ function doPptx() {
    ใช้ st / groupBy / summ เดิม ไม่คำนวณใหม่ · ช่วงวันที่และตัวกรองอื่นตามหน้า · ภาค/DC เลือกในกล่องนี้ */
 var DA = { navy: '#0a2a5e', navy2: '#16478f', gold: '#d4af37', good: '#1d57b8', goodL: '#8fb8ff', bad: '#d7000f', badL: '#ff8a90', ink: '#0a2a5e', mut: '#5a6987', line: '#e6ebf3', bg: '#f4f6fa', sub: '#c9d3e6', band: '#e9eef8' };
 var DGC = { A: ['#0a2a5e', '#d4af37'], B: ['#1d57b8', '#ffffff'], C: ['#dce8fb', '#0a2a5e'], D: ['#f6e7b8', '#5c4700'], E: ['#f6d0c2', '#7a2e12'], F: ['#d7000f', '#ffffff'] };
-var daSel = null, daSort = 'on';
+var daSel = null, daSort = 'on', daGrade = true;
 function daCx() { return daCx.c || (daCx.c = document.createElement('canvas').getContext('2d')); }
 function daFit(t, size, max, wt) { t = String(t == null ? '' : t); var c = daCx(); c.font = (wt || 400) + ' ' + size + 'px Prompt,sans-serif'; if (c.measureText(t).width <= max) return t; while (t.length > 1 && c.measureText(t + '…').width > max) t = t.slice(0, -1); return t + '…'; }
 function daT(x, y, s, size, w, fill, a) { return '<text x="' + x + '" y="' + y + '" font-size="' + size + '" font-weight="' + (w || 400) + '" fill="' + fill + '" text-anchor="' + (a || 'start') + '">' + E(s) + '</text>'; }
@@ -389,7 +389,8 @@ function daDTxt(id, d, short) { if (d == null) return ''; var a = Math.abs(d); r
 function daDCol(id, d) { if (d == null || Math.abs(d) < 0.05 || !KBY[id].dir) return DA.mut; return (KBY[id].dir > 0 ? d > 0 : d < 0) ? DA.good : DA.bad; }
 /* คอลัมน์ตาราง: [คีย์, หัว, x ขอบขวา/กลาง, ความกว้าง] */
 var DACOL = [['rk', '#', 62], ['dc', 'DC', 84], ['z', 'โซน', 338], ['n', 'รายการ', 488], ['on', '% ตรงเวลา', 662], ['gr', 'เกรด', 704], ['dOn', 'เทียบ', 790], ['late', '% สาย', 872], ['nock', '% ไม่ Check in', 974], ['off', '% ไม่ตรงจุด', 1070], ['fine', 'ค่าปรับ (บาท)', 1180]];
-function daX(k) { for (var i = 0; i < DACOL.length; i++) if (DACOL[i][0] === k) return DACOL[i][2]; }
+function daCols() { return daGrade ? DACOL : DACOL.filter(function (c) { return c[0] !== 'gr'; }).map(function (c) { return c[0] === 'on' ? [c[0], c[1], 700] : c; }); }
+function daX(k) { var L = daCols(); for (var i = 0; i < L.length; i++) if (L[i][0] === k) return L[i][2]; }
 function daPages(X) { var rows = 0; X.regs.forEach(function (r) { rows += 1 + r.dcs.length; }); return rows; }
 function daSvg(X, o) {
   var W = 1240, H = 1754, s = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '"><defs><style>' + (o.fontCss || '') + ' text{font-family:Prompt,sans-serif}</style>' +
@@ -410,14 +411,14 @@ function daSvg(X, o) {
     s += '<rect x="' + x + '" y="' + y + '" width="' + cw + '" height="' + h + '" rx="14" fill="url(#dac)"/><rect x="' + x + '" y="' + (y + h - 5) + '" width="' + cw + '" height="5" fill="' + (i === 1 ? DA.gold : '#3d8bff') + '"/>' +
       daT(x + 16, y + 28, daFit(KBY[id].l, 14, cw - 30, 500), 14, 500, DA.gold) + daT(x + 16, y + 66, fmtK(id, v), 28, 700, '#fff') +
       daT(x + cw - 14, y + 84, d == null ? '' : daDTxt(id, d), 13, 600, gc === DA.good ? DA.goodL : gc === DA.bad ? DA.badL : DA.sub, 'end');
-    if (id === 'on' && v === v) { var g = grade(v), c = DGC[g] || DGC.F; s += '<rect x="' + (x + cw - 46) + '" y="' + (y + 12) + '" width="32" height="24" rx="7" fill="' + c[0] + '" stroke="' + DA.gold + '"/>' + daT(x + cw - 30, y + 29, g, 15, 700, c[1], 'middle'); }
+    if (daGrade && id === 'on' && v === v) { var g = grade(v), c = DGC[g] || DGC.F; s += '<rect x="' + (x + cw - 46) + '" y="' + (y + 12) + '" width="32" height="24" rx="7" fill="' + c[0] + '" stroke="' + DA.gold + '"/>' + daT(x + cw - 30, y + 29, g, 15, 700, c[1], 'middle'); }
   });
   /* ตาราง */
   var y0 = 310, foot = H - 56, hh = 34, rh = o.rh, x0 = 48, w = W - 96, list = o.rows;
   var tbH = hh + list.length * rh;
   s += '<rect x="' + x0 + '" y="' + y0 + '" width="' + w + '" height="' + tbH + '" rx="12" fill="#fff" stroke="' + DA.line + '"/>' +
     '<path d="M' + x0 + ' ' + (y0 + hh) + 'V' + (y0 + 12) + 'Q' + x0 + ' ' + y0 + ' ' + (x0 + 12) + ' ' + y0 + 'H' + (x0 + w - 12) + 'Q' + (x0 + w) + ' ' + y0 + ' ' + (x0 + w) + ' ' + (y0 + 12) + 'V' + (y0 + hh) + 'Z" fill="' + DA.navy + '"/>';
-  DACOL.forEach(function (c) { var a = c[0] === 'dc' || c[0] === 'z' ? 'start' : c[0] === 'rk' || c[0] === 'gr' ? 'middle' : 'end'; s += daT(c[2], y0 + 23, c[1], 13, 600, DA.gold, a); });
+  daCols().forEach(function (c) { var a = c[0] === 'dc' || c[0] === 'z' ? 'start' : c[0] === 'rk' || c[0] === 'gr' ? 'middle' : 'end'; s += daT(c[2], y0 + 23, c[1], 13, 600, DA.gold, a); });
   var fs = Math.max(11, Math.min(15, rh * 0.56)), bw = 96;
   list.forEach(function (it, i) {
     var yy = y0 + hh + i * rh, ty = yy + rh / 2 + fs * 0.36, r = it.s, reg = it.t === 'r';
@@ -427,10 +428,10 @@ function daSvg(X, o) {
     else s += daT(daX('rk'), ty, String(it.k), fs - 1, 400, DA.mut, 'middle') + daT(daX('dc'), ty, daFit(r.name, fs, 244, 500), fs, 500, DA.ink) + daT(daX('z'), ty, daFit(r.z, fs - 1, 100), fs - 1, 400, DA.mut);
     s += daT(daX('n'), ty, nf(r.n), fs, wt, reg ? DA.navy : DA.mut, 'end');
     /* % ตรงเวลา + แท่ง */
-    var bx = daX('on') - 62 - bw, bv = Number.isFinite(r.on) ? Math.max(0, Math.min(100, r.on)) : 0, bc = r.gr === 'F' ? DA.bad : r.gr === 'A' || r.gr === 'B' ? DA.good : r.gr === 'D' ? '#e08a2b' : r.gr ? DA.gold : '#9fb0cc';
+    var bx = daX('on') - 62 - bw, bv = Number.isFinite(r.on) ? Math.max(0, Math.min(100, r.on)) : 0, bc = !daGrade ? DA.good : r.gr === 'F' ? DA.bad : r.gr === 'A' || r.gr === 'B' ? DA.good : r.gr === 'D' ? '#e08a2b' : r.gr ? DA.gold : '#9fb0cc';
     s += '<rect x="' + bx + '" y="' + (yy + rh / 2 - 4) + '" width="' + bw + '" height="8" rx="4" fill="' + DA.line + '"/><rect x="' + bx + '" y="' + (yy + rh / 2 - 4) + '" width="' + (bw * bv / 100).toFixed(1) + '" height="8" rx="4" fill="' + bc + '"/>';
     s += daT(daX('on'), ty, p1(r.on), fs, 700, ink, 'end');
-    if (r.gr) { var gc = DGC[r.gr] || DGC.F, gh = Math.min(20, rh - 4); s += '<rect x="' + (daX('gr') - 14) + '" y="' + (yy + (rh - gh) / 2) + '" width="28" height="' + gh + '" rx="6" fill="' + gc[0] + '"/>' + daT(daX('gr'), yy + rh / 2 + 4.5, r.gr, 12.5, 700, gc[1], 'middle'); }
+    if (!daGrade) {} else if (r.gr) { var gc = DGC[r.gr] || DGC.F, gh = Math.min(20, rh - 4); s += '<rect x="' + (daX('gr') - 14) + '" y="' + (yy + (rh - gh) / 2) + '" width="28" height="' + gh + '" rx="6" fill="' + gc[0] + '"/>' + daT(daX('gr'), yy + rh / 2 + 4.5, r.gr, 12.5, 700, gc[1], 'middle'); }
     else s += daT(daX('gr'), ty, '–', fs, 400, DA.mut, 'middle');
     var d = r.p ? daDiff('on', r.on, r.p.on) : null; s += daT(daX('dOn'), ty, d == null ? '–' : daDTxt('on', d, true), fs - 1, 600, daDCol('on', d), 'end');
     ['late', 'nock', 'off', 'fine'].forEach(function (id) { s += daT(daX(id), ty, fmtK(id, r[id]), fs, wt, ink, 'end'); });
@@ -439,13 +440,13 @@ function daSvg(X, o) {
   if (o.last) { /* แถวรวม */
     var yy = y0 + tbH + 8, ty = yy + 21, T = X.T, d = X.TP ? daDiff('on', T.on, X.TP.on) : null;
     s += '<rect x="' + x0 + '" y="' + yy + '" width="' + w + '" height="32" rx="10" fill="' + DA.navy + '"/>' + daT(daX('dc'), ty, 'รวมทุก DC ที่เลือก', 14, 700, DA.gold) +
-      daT(daX('n'), ty, nf(T.n), 14, 700, '#fff', 'end') + daT(daX('on'), ty, p1(T.on), 14, 700, '#fff', 'end') + daT(daX('gr'), ty, grade(T.on), 14, 700, DA.gold, 'middle') +
+      daT(daX('n'), ty, nf(T.n), 14, 700, '#fff', 'end') + daT(daX('on'), ty, p1(T.on), 14, 700, '#fff', 'end') + (daGrade ? daT(daX('gr'), ty, grade(T.on), 14, 700, DA.gold, 'middle') : '') +
       daT(daX('dOn'), ty, d == null ? '–' : daDTxt('on', d, true), 13, 600, daDCol('on', d) === DA.good ? DA.goodL : daDCol('on', d) === DA.bad ? DA.badL : DA.sub, 'end');
     ['late', 'nock', 'off', 'fine'].forEach(function (id) { s += daT(daX(id), ty, fmtK(id, T[id]), 14, 700, '#fff', 'end'); });
   }
   var g = cfg().grade;
   s += '<rect x="48" y="' + foot + '" width="' + (W - 96) + '" height="2" fill="' + DA.gold + '"/>' +
-    daT(48, H - 24, daFit('NIMEX Express · เกรดจาก % ตรงเวลา A ≥' + g.A + ' B ≥' + g.B + ' C ≥' + g.C + ' D ≥' + g.D + ' (DC ≥ ' + X.mr + ' รายการ) · เทียบ = % ตรงเวลา เทียบช่วงก่อน (จุด) · น้ำเงิน ดีขึ้น · แดง แย่ลง', 13, 920), 13, 400, DA.mut) +
+    daT(48, H - 24, daFit('NIMEX Express · ' + (daGrade ? 'เกรดจาก % ตรงเวลา A ≥' + g.A + ' B ≥' + g.B + ' C ≥' + g.C + ' D ≥' + g.D + ' (DC ≥ ' + X.mr + ' รายการ) · ' : '% = รายการสถานะนั้น ÷ รายการทั้งหมด · ') + 'เทียบ = % ตรงเวลา เทียบช่วงก่อน (จุด) · น้ำเงิน ดีขึ้น · แดง แย่ลง', 13, 920), 13, 400, DA.mut) +
     daT(W - 48, H - 24, 'Check-in Performance', 13, 600, DA.ink, 'end');
   return { svg: s + '</svg>', W: W, H: H };
 }
@@ -484,7 +485,7 @@ function nxdcBox() {
         ids.map(function (i) { return '<label><input type="checkbox" data-dd="' + i + '"' + (daSel.has(i) ? ' checked' : '') + '> ' + E(dcName[i]) + '</label>'; }).join('') + '</div></details>'; }).join('') + '</div>' +
     '<div class="da-bar"><button type="button" class="alt" data-da="all">เลือกทั้งหมด</button><button type="button" class="alt" data-da="page">ตามตัวกรองบนหน้า</button>' +
     '<select id="da-sort" aria-label="การเรียงใน DC"><option value="on"' + (daSort === 'on' ? ' selected' : '') + '>ในภาค: % ตรงเวลา สูง → ต่ำ</option><option value="zone"' + (daSort === 'zone' ? ' selected' : '') + '>ในภาค: ตามโซน</option></select>' +
-    '<span id="da-cnt" class="cis-note"></span><button type="button" data-da="go">ผลราย DC (PNG A4)</button></div>';
+    '<label class="da-chk"><input type="checkbox" id="da-grade"' + (daGrade ? ' checked' : '') + '> แสดงเกรด</label><span id="da-cnt" class="cis-note"></span><button type="button" data-da="go">ผลราย DC (PNG A4)</button></div>';
   h.after(box); daCount();
   var sync = function () { regs.forEach(function (r) { var ids = dcsOf(r), on = ids.filter(function (i) { return daSel.has(i); }).length, c = box.querySelector('[data-dr="' + CSS.escape(r) + '"]'); c.checked = on === ids.length; c.indeterminate = on > 0 && on < ids.length; });
     box.querySelectorAll('[data-dd]').forEach(function (c) { c.checked = daSel.has(+c.dataset.dd); }); daCount(); };
@@ -494,6 +495,7 @@ function nxdcBox() {
     if (t.dataset.dr != null) dcsOf(t.dataset.dr).forEach(function (i) { t.checked ? daSel.add(i) : daSel.delete(i); });
     else if (t.dataset.dd != null) { t.checked ? daSel.add(+t.dataset.dd) : daSel.delete(+t.dataset.dd); }
     else if (t.id === 'da-sort') daSort = t.value;
+    else if (t.id === 'da-grade') daGrade = t.checked;
     sync();
   });
   box.addEventListener('click', function (e) {
