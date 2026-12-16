@@ -235,12 +235,15 @@ function renderTrend(){
   }
   mk('trend','cTrend',cfg);
 }
-const valPlugin={id:'vals',afterDatasetsDraw(c){const x=c.ctx;x.save();x.textAlign='center';x.textBaseline='middle';
-  c.data.datasets.forEach((ds,i)=>{const m=c.getDatasetMeta(i);if(m.hidden)return;const line=(ds.type||c.config.type)==='line';
-    m.data.forEach((el,j)=>{const v=ds.data[j];if(v==null||v===0)return;const t=num(v);
-      if(line){x.font='600 11px Prompt,sans-serif';const y=el.y-12,w=x.measureText(t).width+8;x.fillStyle=css('--card')||'#fff';x.globalAlpha=.85;x.fillRect(el.x-w/2,y-8,w,16);x.globalAlpha=1;x.fillStyle=ds.borderColor;x.fillText(t,el.x,y);return}
-      const h=Math.abs(el.base-el.y);x.font='700 13px Prompt,sans-serif';
-      if(h>=20){x.fillStyle='#fff';x.fillText(t,el.x,(el.y+el.base)/2)}else{x.fillStyle=Chart.defaults.color;x.fillText(t,el.x,el.y-10)}})});x.restore()}};
+const valPlugin={id:'vals',afterDatasetsDraw(c){const x=c.ctx,top={};x.save();x.textAlign='center';x.textBaseline='middle';
+  const sets=c.data.datasets.map((ds,i)=>[ds,c.getDatasetMeta(i)]).filter(([,m])=>!m.hidden),isL=ds=>(ds.type||c.config.type)==='line';
+  /* bars first: count centred in the bar (above it when the bar is too short) */
+  sets.filter(([ds])=>!isL(ds)).forEach(([ds,m])=>m.data.forEach((el,j)=>{const v=ds.data[j];if(!v)return;const h=Math.abs(el.base-el.y);x.font='700 13px Prompt,sans-serif';
+    if(h>=20){x.fillStyle='#fff';x.fillText(num(v),el.x,(el.y+el.base)/2);top[j]=el.y}else{const y=el.y-10;x.fillStyle=Chart.defaults.color;x.fillText(num(v),el.x,y);top[j]=y-8}}));
+  /* line values centred above the point, kept clear of a bar label */
+  sets.filter(([ds])=>isL(ds)).forEach(([ds,m])=>m.data.forEach((el,j)=>{const v=ds.data[j];if(!v)return;const t=num(v);let y=el.y-12;if(top[j]!=null&&y>top[j]-10)y=Math.min(y,top[j]-10);
+    x.font='600 11px Prompt,sans-serif';const w=x.measureText(t).width+8;x.fillStyle=css('--card')||'#fff';x.globalAlpha=.85;x.fillRect(el.x-w/2,y-8,w,16);x.globalAlpha=1;x.fillStyle=ds.borderColor;x.fillText(t,el.x,y)}));
+  x.restore()}};
 const centerPlugin={id:'center',afterDraw(c){
   const t=c.config.options.centerText;if(!t)return;const {ctx,chartArea:a}=c;const x=(a.left+a.right)/2,y=(a.top+a.bottom)/2;
   ctx.save();ctx.textAlign='center';ctx.fillStyle=css('--ink');ctx.font="700 26px 'Prompt','Sarabun',sans-serif";ctx.fillText(t[0],x,y+4);
