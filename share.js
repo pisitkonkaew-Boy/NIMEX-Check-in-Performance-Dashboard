@@ -357,22 +357,152 @@ function doPptx() {
   }).then(function () { say('✓ ดาวน์โหลด PowerPoint แล้ว (' + (secs.length + 1) + ' สไลด์)'); }).catch(function (e) { say('สร้าง PowerPoint ไม่สำเร็จ: ' + e.message); });
 }
 
-/* ---------- ผลราย DC (A4 แนวตั้ง): ใช้ dcRanked / st เดิม ไม่คำนวณใหม่ ---------- */
-function dcPageList(ids) {
-  var P = period(), cur = dcRanked(P), pm = {}, C = st(summ(P.cur)), R = P.prev ? st(summ(P.prev)) : null, g = cfg().grade;
-  if (P.prev) dcData({ cur: P.prev }).forEach(function (s) { pm[s.d] = s; });
+/* ---------- ผลราย DC · ครบทุกมิติ · A4 แนวตั้ง หน้าเดียว (เรียงตามภาค → DC) ----------
+   ใช้ st / groupBy / summ เดิม ไม่คำนวณใหม่ · ช่วงวันที่และตัวกรองอื่นตามหน้า · ภาค/DC เลือกในกล่องนี้ */
+var DA = { navy: '#0a2a5e', navy2: '#16478f', gold: '#d4af37', good: '#1d57b8', goodL: '#8fb8ff', bad: '#d7000f', badL: '#ff8a90', ink: '#0a2a5e', mut: '#5a6987', line: '#e6ebf3', bg: '#f4f6fa', sub: '#c9d3e6', band: '#e9eef8' };
+var DGC = { A: ['#0a2a5e', '#d4af37'], B: ['#1d57b8', '#ffffff'], C: ['#dce8fb', '#0a2a5e'], D: ['#f6e7b8', '#5c4700'], E: ['#f6d0c2', '#7a2e12'], F: ['#d7000f', '#ffffff'] };
+var daSel = null, daSort = 'on';
+function daCx() { return daCx.c || (daCx.c = document.createElement('canvas').getContext('2d')); }
+function daFit(t, size, max, wt) { t = String(t == null ? '' : t); var c = daCx(); c.font = (wt || 400) + ' ' + size + 'px Prompt,sans-serif'; if (c.measureText(t).width <= max) return t; while (t.length > 1 && c.measureText(t + '…').width > max) t = t.slice(0, -1); return t + '…'; }
+function daT(x, y, s, size, w, fill, a) { return '<text x="' + x + '" y="' + y + '" font-size="' + size + '" font-weight="' + (w || 400) + '" fill="' + fill + '" text-anchor="' + (a || 'start') + '">' + E(s) + '</text>'; }
+function daRegions() { var seen = {}, out = []; D.zoneOrder.forEach(function (z) { D.dcs.forEach(function (d, i) { if (d.z === z && !dcHide[i] && !seen[d.r]) { seen[d.r] = 1; out.push(d.r); } }); }); D.dcs.forEach(function (d, i) { if (!dcHide[i] && !seen[d.r]) { seen[d.r] = 1; out.push(d.r); } }); return out; }
+function daDefault() {   /* เริ่มจากภาค/โซน/DC ที่เลือกบนหน้า (ไม่เลือก = ทุก DC) */
+  var s = new Set(); D.dcs.forEach(function (d, i) { if (dcHide[i]) return; if ((F.region.size && !F.region.has(d.r)) || (F.zone.size && !F.zone.has(d.z)) || (F.dc.size && !F.dc.has(i))) return; s.add(i); }); return s;
+}
+function daData() {
+  var len = F.d1 - F.d0 + 1, p1_ = F.d0 - 1, p0 = p1_ - len + 1, has = p0 >= 0, sel = daSel || daDefault();
+  var keep = function (r) { return sel.has(r[1]); };
+  var cur = rowsOf(F.d0, F.d1, false).filter(keep), prev = has ? rowsOf(p0, p1_, false).filter(keep) : null;
+  var g = groupBy(cur, function (r) { return r[1]; }), gp = prev ? groupBy(prev, function (r) { return r[1]; }) : null;
+  var gr = groupBy(cur, function (r) { return D.dcs[r[1]].r; }), grp = prev ? groupBy(prev, function (r) { return D.dcs[r[1]].r; }) : null, mr = cfg().minRows;
+  var zi = function (z) { var i = D.zoneOrder.indexOf(z); return i < 0 ? 99 : i; };
+  var regs = daRegions().filter(function (r) { return gr.has(r); }).map(function (r) {
+    var dcs = Array.from(g.keys()).filter(function (d) { return D.dcs[d].r === r; }).map(function (d) { var s = st(g.get(d)); s.d = d; s.name = dcName[d]; s.z = D.dcs[d].z; s.p = gp && gp.get(d) ? st(gp.get(d)) : null; s.gr = s.n >= mr ? grade(s.on) : ''; return s; });
+    dcs.sort(daSort === 'zone' ? function (a, b) { return zi(a.z) - zi(b.z) || a.name.localeCompare(b.name); } : function (a, b) { return b.on - a.on || b.n - a.n; });
+    var s = st(gr.get(r)); s.r = r; s.p = grp && grp.get(r) ? st(grp.get(r)) : null; s.gr = grade(s.on); s.dcs = dcs; return s;
+  });
+  var T = st(summ(cur)), TP = prev && prev.length ? st(summ(prev)) : null;
+  return { regs: regs, T: T, TP: TP, label: fmtD(F.d0) + ' – ' + fmtD(F.d1) + ' (' + len + ' วัน)', prev: has ? fmtD(p0) + ' – ' + fmtD(p1_) : '', ndc: g.size, mr: mr };
+}
+function daDiff(id, v, pv) { if (!Number.isFinite(v) || !Number.isFinite(pv)) return null; return KBY[id].pct ? v - pv : (pv ? (v - pv) / pv * 100 : null); }
+function daDTxt(id, d, short) { if (d == null) return ''; var a = Math.abs(d); return (d > 0.05 ? '▲ ' : d < -0.05 ? '▼ ' : '± ') + a.toFixed(1) + (short ? '' : KBY[id].pct ? ' จุด' : '%'); }
+function daDCol(id, d) { if (d == null || Math.abs(d) < 0.05 || !KBY[id].dir) return DA.mut; return (KBY[id].dir > 0 ? d > 0 : d < 0) ? DA.good : DA.bad; }
+/* คอลัมน์ตาราง: [คีย์, หัว, x ขอบขวา/กลาง, ความกว้าง] */
+var DACOL = [['rk', '#', 62], ['dc', 'DC', 84], ['z', 'โซน', 338], ['n', 'รายการ', 488], ['on', '% ตรงเวลา', 662], ['gr', 'เกรด', 704], ['dOn', 'เทียบ', 790], ['late', '% สาย', 872], ['nock', '% ไม่ Check in', 974], ['off', '% ไม่ตรงจุด', 1070], ['fine', 'ค่าปรับ (บาท)', 1180]];
+function daX(k) { for (var i = 0; i < DACOL.length; i++) if (DACOL[i][0] === k) return DACOL[i][2]; }
+function daPages(X) { var rows = 0; X.regs.forEach(function (r) { rows += 1 + r.dcs.length; }); return rows; }
+function daSvg(X, o) {
+  var W = 1240, H = 1754, s = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '"><defs><style>' + (o.fontCss || '') + ' text{font-family:Prompt,sans-serif}</style>' +
+    '<linearGradient id="dah" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + DA.navy + '"/><stop offset="1" stop-color="#123d80"/></linearGradient>' +
+    '<linearGradient id="dac" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="' + DA.navy + '"/><stop offset="1" stop-color="' + DA.navy2 + '"/></linearGradient></defs><rect width="' + W + '" height="' + H + '" fill="' + DA.bg + '"/>';
+  /* หัว */
+  s += '<rect width="' + W + '" height="168" fill="url(#dah)"/><rect y="168" width="' + W + '" height="6" fill="' + DA.gold + '"/>' +
+    '<rect x="48" y="32" width="112" height="72" rx="10" fill="#fff"/>' + (o.logo ? '<image href="' + o.logo + '" x="56" y="38" width="96" height="60" preserveAspectRatio="xMidYMid meet"/>' : daT(104, 76, 'NIMEX', 20, 700, DA.navy, 'middle'));
+  s += daT(184, 54, daFit('ผลราย DC · Check-in Performance · ครบทุกตัวชี้วัด', 18, 560, 500), 18, 500, DA.gold);
+  s += '<rect x="' + (W - 428) + '" y="26" width="380" height="58" rx="12" fill="none" stroke="' + DA.gold + '" stroke-width="2"/>' + daT(W - 410, 62, 'ช่วงวันที่', 15, 500, DA.sub) + daT(W - 66, 67, daFit(X.label, 24, 270, 700), 24, 700, DA.gold, 'end');
+  s += daT(184, 116, daFit('ผลราย DC เรียงตามภาค' + (o.np > 1 ? ' · หน้า ' + (o.page + 1) + '/' + o.np : ''), 40, 600, 700), 40, 700, '#fff');
+  s += daT(184, 150, daFit(X.regs.length + ' ภาค · ' + X.ndc + ' DC · ' + (daSort === 'zone' ? 'ในภาคเรียงตามโซน' : 'ในภาคเรียง % ตรงเวลา สูง → ต่ำ'), 16, 560), 16, 400, DA.sub);
+  s += daT(W - 48, 116, daFit(X.prev ? 'เทียบ ' + X.prev : 'ไม่มีช่วงก่อนหน้า', 16, 380), 16, 400, DA.sub, 'end') + daT(W - 48, 150, daFit(o.filt || '', 14, 420), 14, 400, DA.sub, 'end');
+  /* การ์ดรวม 6 ตัวชี้วัด */
+  var cards = ['n', 'on', 'late', 'nock', 'off', 'fine'], cw = (W - 96 - 5 * 12) / 6;
+  cards.forEach(function (id, i) {
+    var x = 48 + i * (cw + 12), y = 192, h = 96, v = X.T[id], d = X.TP ? daDiff(id, v, X.TP[id]) : null, gc = daDCol(id, d);
+    s += '<rect x="' + x + '" y="' + y + '" width="' + cw + '" height="' + h + '" rx="14" fill="url(#dac)"/><rect x="' + x + '" y="' + (y + h - 5) + '" width="' + cw + '" height="5" fill="' + (i === 1 ? DA.gold : '#3d8bff') + '"/>' +
+      daT(x + 16, y + 28, daFit(KBY[id].l, 14, cw - 30, 500), 14, 500, DA.gold) + daT(x + 16, y + 66, fmtK(id, v), 28, 700, '#fff') +
+      daT(x + cw - 14, y + 84, d == null ? '' : daDTxt(id, d), 13, 600, gc === DA.good ? DA.goodL : gc === DA.bad ? DA.badL : DA.sub, 'end');
+    if (id === 'on' && v === v) { var g = grade(v), c = DGC[g] || DGC.F; s += '<rect x="' + (x + cw - 46) + '" y="' + (y + 12) + '" width="32" height="24" rx="7" fill="' + c[0] + '" stroke="' + DA.gold + '"/>' + daT(x + cw - 30, y + 29, g, 15, 700, c[1], 'middle'); }
+  });
+  /* ตาราง */
+  var y0 = 310, foot = H - 56, hh = 34, rh = o.rh, x0 = 48, w = W - 96, list = o.rows;
+  var tbH = hh + list.length * rh;
+  s += '<rect x="' + x0 + '" y="' + y0 + '" width="' + w + '" height="' + tbH + '" rx="12" fill="#fff" stroke="' + DA.line + '"/>' +
+    '<path d="M' + x0 + ' ' + (y0 + hh) + 'V' + (y0 + 12) + 'Q' + x0 + ' ' + y0 + ' ' + (x0 + 12) + ' ' + y0 + 'H' + (x0 + w - 12) + 'Q' + (x0 + w) + ' ' + y0 + ' ' + (x0 + w) + ' ' + (y0 + 12) + 'V' + (y0 + hh) + 'Z" fill="' + DA.navy + '"/>';
+  DACOL.forEach(function (c) { var a = c[0] === 'dc' || c[0] === 'z' ? 'start' : c[0] === 'rk' || c[0] === 'gr' ? 'middle' : 'end'; s += daT(c[2], y0 + 23, c[1], 13, 600, DA.gold, a); });
+  var fs = Math.max(11, Math.min(15, rh * 0.56)), bw = 96;
+  list.forEach(function (it, i) {
+    var yy = y0 + hh + i * rh, ty = yy + rh / 2 + fs * 0.36, r = it.s, reg = it.t === 'r';
+    if (reg) s += '<rect x="' + (x0 + 1) + '" y="' + yy + '" width="' + (w - 2) + '" height="' + rh + '" fill="' + DA.band + '"/><rect x="' + (x0 + 1) + '" y="' + yy + '" width="5" height="' + rh + '" fill="' + DA.gold + '"/>';
+    var ink = reg ? DA.navy : DA.ink, wt = reg ? 700 : 400;
+    if (reg) s += daT(daX('dc'), ty, daFit('ภาค' + (/^[A-Z]/.test(r.r) ? ' ' : '') + r.r + ' · ' + r.dcs.length + ' DC', fs, 280, 700), fs, 700, DA.navy);
+    else s += daT(daX('rk'), ty, String(it.k), fs - 1, 400, DA.mut, 'middle') + daT(daX('dc'), ty, daFit(r.name, fs, 244, 500), fs, 500, DA.ink) + daT(daX('z'), ty, daFit(r.z, fs - 1, 100), fs - 1, 400, DA.mut);
+    s += daT(daX('n'), ty, nf(r.n), fs, wt, reg ? DA.navy : DA.mut, 'end');
+    /* % ตรงเวลา + แท่ง */
+    var bx = daX('on') - 62 - bw, bv = Number.isFinite(r.on) ? Math.max(0, Math.min(100, r.on)) : 0, bc = r.gr === 'F' ? DA.bad : r.gr === 'A' || r.gr === 'B' ? DA.good : r.gr ? DA.gold : '#9fb0cc';
+    s += '<rect x="' + bx + '" y="' + (yy + rh / 2 - 4) + '" width="' + bw + '" height="8" rx="4" fill="' + DA.line + '"/><rect x="' + bx + '" y="' + (yy + rh / 2 - 4) + '" width="' + (bw * bv / 100).toFixed(1) + '" height="8" rx="4" fill="' + bc + '"/>';
+    s += daT(daX('on'), ty, p1(r.on), fs, 700, ink, 'end');
+    if (r.gr) { var gc = DGC[r.gr] || DGC.F, gh = Math.min(20, rh - 4); s += '<rect x="' + (daX('gr') - 14) + '" y="' + (yy + (rh - gh) / 2) + '" width="28" height="' + gh + '" rx="6" fill="' + gc[0] + '"/>' + daT(daX('gr'), yy + rh / 2 + 4.5, r.gr, 12.5, 700, gc[1], 'middle'); }
+    else s += daT(daX('gr'), ty, '–', fs, 400, DA.mut, 'middle');
+    var d = r.p ? daDiff('on', r.on, r.p.on) : null; s += daT(daX('dOn'), ty, d == null ? '–' : daDTxt('on', d, true), fs - 1, 600, daDCol('on', d), 'end');
+    ['late', 'nock', 'off', 'fine'].forEach(function (id) { s += daT(daX(id), ty, fmtK(id, r[id]), fs, wt, ink, 'end'); });
+    var nx = list[i + 1]; if (nx && !reg && nx.t !== 'r') s += '<line x1="' + (x0 + 8) + '" x2="' + (x0 + w - 8) + '" y1="' + (yy + rh) + '" y2="' + (yy + rh) + '" stroke="' + DA.line + '"/>';
+  });
+  if (o.last) { /* แถวรวม */
+    var yy = y0 + tbH + 8, ty = yy + 21, T = X.T, d = X.TP ? daDiff('on', T.on, X.TP.on) : null;
+    s += '<rect x="' + x0 + '" y="' + yy + '" width="' + w + '" height="32" rx="10" fill="' + DA.navy + '"/>' + daT(daX('dc'), ty, 'รวมทุก DC ที่เลือก', 14, 700, DA.gold) +
+      daT(daX('n'), ty, nf(T.n), 14, 700, '#fff', 'end') + daT(daX('on'), ty, p1(T.on), 14, 700, '#fff', 'end') + daT(daX('gr'), ty, grade(T.on), 14, 700, DA.gold, 'middle') +
+      daT(daX('dOn'), ty, d == null ? '–' : daDTxt('on', d, true), 13, 600, daDCol('on', d) === DA.good ? DA.goodL : daDCol('on', d) === DA.bad ? DA.badL : DA.sub, 'end');
+    ['late', 'nock', 'off', 'fine'].forEach(function (id) { s += daT(daX(id), ty, fmtK(id, T[id]), 14, 700, '#fff', 'end'); });
+  }
+  var g = cfg().grade;
+  s += '<rect x="48" y="' + foot + '" width="' + (W - 96) + '" height="2" fill="' + DA.gold + '"/>' +
+    daT(48, H - 24, daFit('NIMEX Express · % = รายการสถานะนั้น ÷ รายการทั้งหมด · เกรด A ≥' + g.A + ' B ≥' + g.B + ' C ≥' + g.C + ' D ≥' + g.D + ' (DC ≥ ' + X.mr + ' รายการ) · เทียบ = % ตรงเวลา เทียบช่วงก่อน (จุด) · น้ำเงิน = ดีขึ้น แดง = แย่ลง', 13, 900), 13, 400, DA.mut) +
+    daT(W - 48, H - 24, 'Check-in Performance', 13, 600, DA.ink, 'end');
+  return { svg: s + '</svg>', W: W, H: H };
+}
+function daBuild() {
+  var X = daData(), L = [], k = 0;
+  X.regs.forEach(function (r) { L.push({ t: 'r', s: r }); r.dcs.forEach(function (d) { L.push({ t: 'd', s: d, k: ++k }); }); });
+  if (!L.length) return Promise.reject(new Error('empty'));
+  var avail = (1754 - 56 - 16) - 310 - 34 - 44, rh = Math.min(34, avail / L.length), pages = [L];
+  if (rh < 18) { rh = 20; var per = Math.floor(avail / rh); pages = []; for (var i = 0; i < L.length; i += per) pages.push(L.slice(i, i + per)); }
   return logoData().then(function (lg) {
-    return ids.map(function (id) {
-      var k = KBY[id], f = function (o) { return o && Number.isFinite(o[id]) ? o[id] : null; };
-      return { file: 'DC-' + id, sys: 'Check-in Performance', kpi: { name: k.l, dim: scopeText(), unit: k.pct ? '%' : id === 'fine' ? 'baht' : 'num', dec: k.pct ? 1 : 0, dir: k.dir,
-          grade: id === 'on' ? grade : null, critTxt: id === 'on' ? 'เกรด A ≥' + g.A + ' · B ≥' + g.B + ' · C ≥' + g.C + ' · D ≥' + g.D : '' },
-        period: { th: 'ช่วงวันที่', label: P.curLabel, prev: P.prevLabel }, total: { v: f(C), pv: R ? f(R) : null },
-        rows: cur.map(function (s) { return { name: s.name, v: f(s), n: s.n, pv: P.prev ? f(pm[s.d]) : null }; }), unitN: 'รายการ', logo: lg, fontCss: fontCss(),
-        note: 'เฉพาะ DC ที่มี ≥ ' + cfg().minRows + ' รายการ' };
-    });
+    var fc = fontCss(), filt = otherFilters();
+    return pages.map(function (rows, i) { return daSvg(X, { rows: rows, rh: rh, page: i, np: pages.length, last: i === pages.length - 1, logo: lg, fontCss: fc, filt: filt }); });
   });
 }
-function nxdcBox() { if (!window.NXDC || !adm()) return; var h = document.querySelector('#cis-body .cis-btns'); if (h) NXDC.ui(h, { kpis: BWK.concat(['fine']).map(function (id) { return [id, KBY[id].l]; }), build: dcPageList, save: function (n, b) { download(b, n); }, stamp: fname, say: say }); }
+function daZip() { return window.JSZip ? Promise.resolve(window.JSZip) : new Promise(function (res, rej) { var s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; s.onload = function () { res(window.JSZip); }; s.onerror = function () { rej(new Error('lib')); }; document.head.appendChild(s); }); }
+function daGo(btn) {
+  if (!window.NXDC) return say('ส่งออกไม่ได้: โหลดไฟล์ dcpage.js ไม่สำเร็จ');
+  btn.disabled = true; say('กำลังสร้างผลราย DC…');
+  Promise.resolve(document.fonts && document.fonts.ready).then(daBuild).then(function (svgs) {
+    return Promise.all(svgs.map(function (c) { return NXDC.png(c, 2); })).then(function (bl) {
+      if (bl.length === 1) return download(bl[0], fname() + '-DC-A4.png');
+      return daZip().then(function (Z) { var z = new Z(); bl.forEach(function (b, i) { z.file(fname() + '-DC-A4_' + (i + 1) + '.png', b); }); return z.generateAsync({ type: 'blob' }); }).then(function (b) { download(b, fname() + '-DC-A4.zip'); });
+    });
+  }).then(function () { say('✓ ดาวน์โหลดผลราย DC (A4) แล้ว'); }).catch(function (e) { console.error(e); say(e && e.message === 'empty' ? 'ไม่มีข้อมูลของ DC ที่เลือกในช่วงวันที่นี้' : 'สร้างผลราย DC ไม่สำเร็จ'); }).then(function () { btn.disabled = false; });
+}
+function daCount() { var s = daSel || daDefault(), e = $('da-cnt'); if (e) e.textContent = 'เลือก ' + s.size + ' DC'; }
+function nxdcBox() {
+  if (!adm()) return; var h = document.querySelector('#cis-body .cis-btns'); if (!h) return;
+  var old = $('da-box'); if (old) old.remove();
+  if (!daSel) daSel = daDefault();
+  var regs = daRegions(), dcsOf = function (r) { return D.dcs.map(function (d, i) { return i; }).filter(function (i) { return !dcHide[i] && D.dcs[i].r === r; }); };
+  var box = document.createElement('div'); box.id = 'da-box'; box.className = 'da-box';
+  box.innerHTML = '<b>ผลราย DC · A4 แนวตั้ง · ครบทุกตัวชี้วัดในหน้าเดียว</b><p class="cis-note" style="margin:4px 0 0">เรียงตามภาค → DC · มีรายการ, % ตรงเวลา, เกรด, เทียบช่วงก่อน, % สาย, % ไม่ Check in, % ไม่ตรงจุด, ค่าปรับ · ช่วงวันที่และตัวกรองอื่นตามหน้า</p>' +
+    '<div class="da-regs">' + regs.map(function (r) { var ids = dcsOf(r), on = ids.filter(function (i) { return daSel.has(i); }).length;
+      return '<details><summary><label><input type="checkbox" data-dr="' + E(r) + '"' + (on === ids.length ? ' checked' : '') + '> ภาค ' + E(r) + ' <small>(' + ids.length + ' DC)</small></label></summary><div class="da-dcs">' +
+        ids.map(function (i) { return '<label><input type="checkbox" data-dd="' + i + '"' + (daSel.has(i) ? ' checked' : '') + '> ' + E(dcName[i]) + '</label>'; }).join('') + '</div></details>'; }).join('') + '</div>' +
+    '<div class="da-bar"><button type="button" class="alt" data-da="all">เลือกทั้งหมด</button><button type="button" class="alt" data-da="page">ตามตัวกรองบนหน้า</button>' +
+    '<select id="da-sort" aria-label="การเรียงใน DC"><option value="on"' + (daSort === 'on' ? ' selected' : '') + '>ในภาค: % ตรงเวลา สูง → ต่ำ</option><option value="zone"' + (daSort === 'zone' ? ' selected' : '') + '>ในภาค: ตามโซน</option></select>' +
+    '<span id="da-cnt" class="cis-note"></span><button type="button" data-da="go">ผลราย DC (PNG A4)</button></div>';
+  h.after(box); daCount();
+  var sync = function () { regs.forEach(function (r) { var ids = dcsOf(r), on = ids.filter(function (i) { return daSel.has(i); }).length, c = box.querySelector('[data-dr="' + CSS.escape(r) + '"]'); c.checked = on === ids.length; c.indeterminate = on > 0 && on < ids.length; });
+    box.querySelectorAll('[data-dd]').forEach(function (c) { c.checked = daSel.has(+c.dataset.dd); }); daCount(); };
+  sync();
+  box.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.dataset.dr != null) dcsOf(t.dataset.dr).forEach(function (i) { t.checked ? daSel.add(i) : daSel.delete(i); });
+    else if (t.dataset.dd != null) { t.checked ? daSel.add(+t.dataset.dd) : daSel.delete(+t.dataset.dd); }
+    else if (t.id === 'da-sort') daSort = t.value;
+    sync();
+  });
+  box.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-da]'); if (!b) return; var a = b.dataset.da;
+    if (a === 'all') { daSel = new Set(); D.dcs.forEach(function (d, i) { if (!dcHide[i]) daSel.add(i); }); sync(); }
+    else if (a === 'page') { daSel = daDefault(); sync(); }
+    else if (a === 'go') { if (!daSel.size) return say('เลือก DC อย่างน้อย 1 แห่ง'); daGo(b); }
+  });
+}
 /* ---------- หน้าต่างแชร์ ---------- */
 function render() {
   var P = period();
