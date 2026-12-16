@@ -398,8 +398,8 @@ function daSvg(X, o) {
   /* หัว */
   s += '<rect width="' + W + '" height="168" fill="url(#dah)"/><rect y="168" width="' + W + '" height="6" fill="' + DA.gold + '"/>' +
     '<rect x="48" y="32" width="112" height="72" rx="10" fill="#fff"/>' + (o.logo ? '<image href="' + o.logo + '" x="56" y="38" width="96" height="60" preserveAspectRatio="xMidYMid meet"/>' : daT(104, 76, 'NIMEX', 20, 700, DA.navy, 'middle'));
-  s += daT(184, 54, daFit('ผลราย DC · Check-in Performance · ครบทุกตัวชี้วัด', 18, 560, 500), 18, 500, DA.gold);
-  s += '<rect x="' + (W - 428) + '" y="26" width="380" height="58" rx="12" fill="none" stroke="' + DA.gold + '" stroke-width="2"/>' + daT(W - 410, 62, 'ช่วงวันที่', 15, 500, DA.sub) + daT(W - 66, 67, daFit(X.label, 24, 270, 700), 24, 700, DA.gold, 'end');
+  s += daT(184, 54, daFit('ผลราย DC · Check-in Performance · ครบทุกตัวชี้วัด', 18, 500, 500), 18, 500, DA.gold);
+  s += '<rect x="' + (W - 508) + '" y="26" width="460" height="58" rx="12" fill="none" stroke="' + DA.gold + '" stroke-width="2"/>' + daT(W - 490, 62, 'ช่วงวันที่', 15, 500, DA.sub) + daT(W - 66, 66, daFit(X.label, 21, 350, 700), 21, 700, DA.gold, 'end');
   s += daT(184, 116, daFit('ผลราย DC เรียงตามภาค' + (o.np > 1 ? ' · หน้า ' + (o.page + 1) + '/' + o.np : ''), 40, 600, 700), 40, 700, '#fff');
   s += daT(184, 150, daFit(X.regs.length + ' ภาค · ' + X.ndc + ' DC · ' + (daSort === 'zone' ? 'ในภาคเรียงตามโซน' : 'ในภาคเรียง % ตรงเวลา สูง → ต่ำ'), 16, 560), 16, 400, DA.sub);
   s += daT(W - 48, 116, daFit(X.prev ? 'เทียบ ' + X.prev : 'ไม่มีช่วงก่อนหน้า', 16, 380), 16, 400, DA.sub, 'end') + daT(W - 48, 150, daFit(o.filt || '', 14, 420), 14, 400, DA.sub, 'end');
@@ -427,7 +427,7 @@ function daSvg(X, o) {
     else s += daT(daX('rk'), ty, String(it.k), fs - 1, 400, DA.mut, 'middle') + daT(daX('dc'), ty, daFit(r.name, fs, 244, 500), fs, 500, DA.ink) + daT(daX('z'), ty, daFit(r.z, fs - 1, 100), fs - 1, 400, DA.mut);
     s += daT(daX('n'), ty, nf(r.n), fs, wt, reg ? DA.navy : DA.mut, 'end');
     /* % ตรงเวลา + แท่ง */
-    var bx = daX('on') - 62 - bw, bv = Number.isFinite(r.on) ? Math.max(0, Math.min(100, r.on)) : 0, bc = r.gr === 'F' ? DA.bad : r.gr === 'A' || r.gr === 'B' ? DA.good : r.gr ? DA.gold : '#9fb0cc';
+    var bx = daX('on') - 62 - bw, bv = Number.isFinite(r.on) ? Math.max(0, Math.min(100, r.on)) : 0, bc = r.gr === 'F' ? DA.bad : r.gr === 'A' || r.gr === 'B' ? DA.good : r.gr === 'D' ? '#e08a2b' : r.gr ? DA.gold : '#9fb0cc';
     s += '<rect x="' + bx + '" y="' + (yy + rh / 2 - 4) + '" width="' + bw + '" height="8" rx="4" fill="' + DA.line + '"/><rect x="' + bx + '" y="' + (yy + rh / 2 - 4) + '" width="' + (bw * bv / 100).toFixed(1) + '" height="8" rx="4" fill="' + bc + '"/>';
     s += daT(daX('on'), ty, p1(r.on), fs, 700, ink, 'end');
     if (r.gr) { var gc = DGC[r.gr] || DGC.F, gh = Math.min(20, rh - 4); s += '<rect x="' + (daX('gr') - 14) + '" y="' + (yy + (rh - gh) / 2) + '" width="28" height="' + gh + '" rx="6" fill="' + gc[0] + '"/>' + daT(daX('gr'), yy + rh / 2 + 4.5, r.gr, 12.5, 700, gc[1], 'middle'); }
@@ -445,7 +445,7 @@ function daSvg(X, o) {
   }
   var g = cfg().grade;
   s += '<rect x="48" y="' + foot + '" width="' + (W - 96) + '" height="2" fill="' + DA.gold + '"/>' +
-    daT(48, H - 24, daFit('NIMEX Express · % = รายการสถานะนั้น ÷ รายการทั้งหมด · เกรด A ≥' + g.A + ' B ≥' + g.B + ' C ≥' + g.C + ' D ≥' + g.D + ' (DC ≥ ' + X.mr + ' รายการ) · เทียบ = % ตรงเวลา เทียบช่วงก่อน (จุด) · น้ำเงิน = ดีขึ้น แดง = แย่ลง', 13, 900), 13, 400, DA.mut) +
+    daT(48, H - 24, daFit('NIMEX Express · เกรดจาก % ตรงเวลา A ≥' + g.A + ' B ≥' + g.B + ' C ≥' + g.C + ' D ≥' + g.D + ' (DC ≥ ' + X.mr + ' รายการ) · เทียบ = % ตรงเวลา เทียบช่วงก่อน (จุด) · น้ำเงิน ดีขึ้น · แดง แย่ลง', 13, 920), 13, 400, DA.mut) +
     daT(W - 48, H - 24, 'Check-in Performance', 13, 600, DA.ink, 'end');
   return { svg: s + '</svg>', W: W, H: H };
 }
